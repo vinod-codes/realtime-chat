@@ -136,3 +136,12 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
       room: null,
     };
     client.nick = `Guest-${client.id}`;
+
+    ws.on('message', (raw) => {
+      let msg;
+      try {
+        msg = JSON.parse(raw.toString());
+      } catch {
+        send(ws, { type: 'error', text: 'Message must be valid JSON' });
+        return;
+      }
