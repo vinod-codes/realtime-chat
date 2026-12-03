@@ -32,3 +32,22 @@ const { DatabaseSync } = require('node:sqlite');
 
 const HISTORY_LIMIT = 50; // how many past messages a joining client receives
 const MAX_MESSAGE_LEN = 2000;
+
+// ---------------------------------------------------------------------------
+// SQLite setup
+// ---------------------------------------------------------------------------
+function openDatabase(dbPath) {
+  const db = new DatabaseSync(dbPath);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS messages (
+      id     INTEGER PRIMARY KEY AUTOINCREMENT,
+      room   TEXT NOT NULL,
+      sender TEXT NOT NULL,
+      body   TEXT NOT NULL,
+      ts     INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_messages_room_id
+      ON messages (room, id);
+  `);
+  return db;
+}
