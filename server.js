@@ -51,3 +51,21 @@ function openDatabase(dbPath) {
   `);
   return db;
 }
+
+// ---------------------------------------------------------------------------
+// Chat server
+// ---------------------------------------------------------------------------
+function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } = {}) {
+  const db = openDatabase(dbPath);
+
+  const insertMessage = db.prepare(
+    'INSERT INTO messages (room, sender, body, ts) VALUES (?, ?, ?, ?)',
+  );
+  const selectHistory = db.prepare(
+    'SELECT id, room, sender, body AS text, ts FROM messages ' +
+      'WHERE room = ? ORDER BY id DESC LIMIT ?',
+  );
+
+  // room name -> Set of connected client objects
+  const rooms = new Map();
+  let nextClientId = 1;
