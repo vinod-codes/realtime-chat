@@ -176,3 +176,20 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
           send(ws, { type: 'error', text: 'Message is too long' });
           return;
         }
+
+        // "/nick <name>" changes the sender's nickname, it is not chat text.
+        if (text.startsWith('/nick ')) {
+          const newNick = text.slice(6).trim().slice(0, 32);
+          if (!newNick) {
+            send(ws, { type: 'error', text: 'Usage: /nick <name>' });
+            return;
+          }
+          const oldNick = client.nick;
+          client.nick = newNick;
+          send(ws, { type: 'notice', text: `You are now known as ${newNick}` });
+          broadcast(client.room, {
+            type: 'notice',
+            text: `${oldNick} is now known as ${newNick}`,
+          }, client);
+          return;
+        }
