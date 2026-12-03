@@ -104,3 +104,21 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
       if (member !== except) send(member.ws, obj);
     }
   }
+
+  function joinRoom(client, room) {
+    // Leave the previous room first (a client is in exactly one room).
+    leaveRoom(client);
+    client.room = room;
+    if (!rooms.has(room)) rooms.set(room, new Set());
+    rooms.get(room).add(client);
+  }
+
+  function leaveRoom(client) {
+    if (!client.room) return;
+    const members = rooms.get(client.room);
+    if (members) {
+      members.delete(client);
+      if (members.size === 0) rooms.delete(client.room);
+    }
+    client.room = null;
+  }
