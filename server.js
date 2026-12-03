@@ -145,3 +145,21 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
         send(ws, { type: 'error', text: 'Message must be valid JSON' });
         return;
       }
+
+      // --- join a room ------------------------------------------------------
+      if (msg.type === 'join') {
+        const room = String(msg.room || '').trim();
+        if (!room) {
+          send(ws, { type: 'error', text: 'Room name is required' });
+          return;
+        }
+        if (msg.nick && String(msg.nick).trim()) {
+          client.nick = String(msg.nick).trim().slice(0, 32);
+        }
+        joinRoom(client, room);
+        // Send the room's recent history to the joining client only.
+        send(ws, { type: 'history', messages: getHistory(room) });
+        // Tell everyone else in the room someone arrived.
+        broadcast(room, { type: 'notice', text: `${client.nick} joined the room` }, client);
+        return;
+      }
