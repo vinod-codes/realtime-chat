@@ -27,3 +27,25 @@
 </p>
 <p class="meta">Messages are broadcast to everyone in the same room only.
 Joining a room shows the last 50 messages from SQLite history.</p>
+
+<script>
+  const log = document.getElementById('log');
+  const roomInput = document.getElementById('room');
+  const nickInput = document.getElementById('nick');
+  const textInput = document.getElementById('text');
+
+  // The WebSocket lives on the same host/port that served this page.
+  const ws = new WebSocket(`ws://${location.host}`);
+
+  function addLine(html, cls) {
+    const p = document.createElement('p');
+    if (cls) p.className = cls;
+    p.innerHTML = html;
+    log.appendChild(p);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  // Escape user text before inserting it into the page (no HTML injection).
+  function esc(s) {
+    return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
