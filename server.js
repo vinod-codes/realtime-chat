@@ -69,3 +69,22 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
   // room name -> Set of connected client objects
   const rooms = new Map();
   let nextClientId = 1;
+
+  // --- HTTP: serve the demo client -----------------------------------------
+  const httpServer = http.createServer((req, res) => {
+    if (req.method === 'GET' && (req.url === '/' || req.url === '/index.html')) {
+      const file = path.join(__dirname, 'public', 'index.html');
+      fs.readFile(file, (err, data) => {
+        if (err) {
+          res.writeHead(500, { 'Content-Type': 'text/plain' });
+          res.end('Could not read client page');
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(data);
+      });
+      return;
+    }
+    res.writeHead(404, { 'Content-Type': 'text/plain' });
+    res.end('Not found — this server only serves the chat client at /');
+  });
