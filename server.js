@@ -127,3 +127,12 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
   function getHistory(room) {
     return selectHistory.all(room, HISTORY_LIMIT).reverse();
   }
+
+  wss.on('connection', (ws) => {
+    const client = {
+      ws,
+      id: nextClientId++,
+      nick: null, // set on join; falls back to "Guest-<id>"
+      room: null,
+    };
+    client.nick = `Guest-${client.id}`;
