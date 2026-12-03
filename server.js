@@ -95,3 +95,12 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
   function send(ws, obj) {
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(obj));
   }
+
+  // Broadcast `obj` to every client in `room`, optionally skipping one client.
+  function broadcast(room, obj, except = null) {
+    const members = rooms.get(room);
+    if (!members) return;
+    for (const member of members) {
+      if (member !== except) send(member.ws, obj);
+    }
+  }
