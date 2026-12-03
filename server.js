@@ -163,3 +163,16 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
         broadcast(room, { type: 'notice', text: `${client.nick} joined the room` }, client);
         return;
       }
+
+      // --- chat message (or /nick command) ----------------------------------
+      if (msg.type === 'message') {
+        if (!client.room) {
+          send(ws, { type: 'error', text: 'Join a room before sending messages' });
+          return;
+        }
+        const text = String(msg.text || '').trim();
+        if (!text) return; // ignore empty messages
+        if (text.length > MAX_MESSAGE_LEN) {
+          send(ws, { type: 'error', text: 'Message is too long' });
+          return;
+        }
