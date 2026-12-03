@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>realtime-chat — demo client</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
+  #log { border: 1px solid #ccc; height: 320px; overflow-y: auto; padding: 0.5rem; margin: 1rem 0; }
+  #log p { margin: 0.25rem 0; }
+  .notice { color: #666; font-style: italic; }
+  .meta { color: #888; font-size: 0.85em; }
+  input { padding: 0.4rem; }
+  #text { width: 70%; }
+</style>
+</head>
+<body>
+<h1>realtime-chat</h1>
+<p>
+  Room: <input id="room" value="general" size="12">
+  Nickname: <input id="nick" value="" size="12" placeholder="Guest">
+  <button id="joinBtn">Join</button>
+</p>
+<div id="log"></div>
+<p>
+  <input id="text" placeholder="Type a message…  (try /nick Bob)" autocomplete="off">
+  <button id="sendBtn">Send</button>
+</p>
+<p class="meta">Messages are broadcast to everyone in the same room only.
+Joining a room shows the last 50 messages from SQLite history.</p>
