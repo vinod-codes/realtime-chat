@@ -88,3 +88,10 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
     res.writeHead(404, { 'Content-Type': 'text/plain' });
     res.end('Not found — this server only serves the chat client at /');
   });
+
+  // --- WebSocket ------------------------------------------------------------
+  const wss = new WebSocketServer({ server: httpServer });
+
+  function send(ws, obj) {
+    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(obj));
+  }
