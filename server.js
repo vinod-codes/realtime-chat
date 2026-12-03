@@ -122,3 +122,8 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
     }
     client.room = null;
   }
+
+  // Last HISTORY_LIMIT messages of a room, oldest first.
+  function getHistory(room) {
+    return selectHistory.all(room, HISTORY_LIMIT).reverse();
+  }
