@@ -193,3 +193,15 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
           }, client);
           return;
         }
+
+        const ts = Date.now();
+        insertMessage.run(client.room, client.nick, text, ts);
+        broadcast(client.room, {
+          type: 'message',
+          sender: client.nick,
+          room: client.room,
+          text,
+          ts,
+        });
+        return;
+      }
