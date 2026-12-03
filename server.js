@@ -205,3 +205,14 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
         });
         return;
       }
+
+      send(ws, { type: 'error', text: `Unknown message type: ${msg.type}` });
+    });
+
+    ws.on('close', () => {
+      if (client.room) {
+        broadcast(client.room, { type: 'notice', text: `${client.nick} left the room` }, client);
+      }
+      leaveRoom(client);
+    });
+  });
