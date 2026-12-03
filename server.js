@@ -216,3 +216,34 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
       leaveRoom(client);
     });
   });
+
+  // Start listening; resolves once the server is up.
+  function listen() {
+    return new Promise((resolve) => {
+      httpServer.listen(port, () => resolve(httpServer.address().port));
+    });
+  }
+
+  async function close() {
+    // Close every open socket first so the HTTP server can shut down cleanly.
+    for (const ws of wss.clients) ws.terminate();
+    await new Promise((resolve) => httpServer.close(resolve));
+    db.close();
+  }
+
+  return { httpServer, wss, db, listen, close };
+}
+
+// Run standalone: `node server.js`
+if (require.main === module) {
+  const port = Number(process.env.PORT || 3000);
+  const dbPath = process.env.CHAT_DB || path.join(__dirname, 'chat.db');
+  const server = createServer({ port, dbPath });
+  server.listen().then((actualPort) => {
+    console.log(`realtime-chat listening on http://localhost:${actualPort}`);
+    console.log(`Open it in a browser, pick a room and a nickname, and chat.`);
+    console.log(`Messages are stored in ${dbPath}`);
+  });
+}
+
+module.exports = { createServer, HISTORY_LIMIT };
