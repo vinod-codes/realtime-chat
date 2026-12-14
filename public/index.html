@@ -35,7 +35,10 @@ Joining a room shows the last 50 messages from SQLite history.</p>
   const textInput = document.getElementById('text');
 
   // The WebSocket lives on the same host/port that served this page.
-  const ws = new WebSocket(`ws://${location.host}`);
+  // Match the page scheme: an HTTPS page must use wss:// (browsers block
+  // a plain ws:// connection from a secure page as mixed content).
+  const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
+  const ws = new WebSocket(`${scheme}://${location.host}`);
 
   function addLine(html, cls) {
     const p = document.createElement('p');
@@ -49,3 +52,42 @@ Joining a room shows the last 50 messages from SQLite history.</p>
   function esc(s) {
     return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
+
+  function join() {
+    const room = roomInput.value.trim();
+    if (!room) return;
+    log.innerHTML = '';
+    ws.send(JSON.stringify({ type: 'join', room, nick: nickInput.value.trim() || undefined }));
+    addLine(`Joined room <b>${esc(room)}</b>`, 'notice');
+  }
+
+  ws.onmessage = (event) => {
+    const msg = JSON.parse(event.data);
+    if (msg.type === 'history') {
+      msg.messages.forEach(m => addLine(`<b>${esc(m.sender)}</b>: ${esc(m.text)} <span class="meta">${new Date(m.ts).toLocaleTimeString()}</span>`));
+      if (msg.messages.length === 0) addLine('No previous messages in this room.', 'notice');
+    } else if (msg.type === 'message') {
+      addLine(`<b>${esc(msg.sender)}</b>: ${esc(msg.text)} <span class="meta">${new Date(msg.ts).toLocaleTimeString()}</span>`);
+    } else if (msg.type === 'notice') {
+      addLine(esc(msg.text), 'notice');
+    } else if (msg.type === 'error') {
+      addLine(`Error: ${esc(msg.text)}`, 'notice');
+    }
+  };
+
+  ws.onopen = () => join();
+  ws.onerror = () => addLine('Could not connect to the chat server.', 'notice');
+
+  function sendText() {
+    const text = textInput.value.trim();
+    if (!text) return;
+    ws.send(JSON.stringify({ type: 'message', text }));
+    textInput.value = '';
+  }
+
+  document.getElementById('joinBtn').addEventListener('click', join);
+  document.getElementById('sendBtn').addEventListener('click', sendText);
+  textInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendText(); });
+</script>
+</body>
+</html>
