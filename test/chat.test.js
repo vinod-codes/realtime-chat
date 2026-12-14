@@ -140,3 +140,55 @@ test('/nick changes the sender name seen by others', async (t) => {
     b.ws.close();
   });
 });
+
+test('malformed and oversized frames do not crash the server', async (t) => {
+  await withServer(t, async (port) => {
+    const { MAX_PAYLOAD_BYTES } = require('../server');
+    const a = await connectClient(port, 'general', 'Alice');
+    await waitFor(() => a.received.some((m) => m.type === 'history'), 3000, 'A history');
+
+    // Frames that are valid JSON but not objects. `null` used to crash
+    // the whole process (msg.type on null). Each must get an error reply.
+    for (const frame of ['null', '[1,2,3]', '"hello"', '42', 'true']) {
+      const before = a.received.filter((m) => m.type === 'error').length;
+      a.ws.send(frame);
+      await waitFor(
+        () => a.received.filter((m) => m.type === 'error').length > before,
+        3000,
+        `error reply for frame ${frame}`,
+      );
+    }
+
+    // The same connection still works afterwards.
+    a.ws.send(JSON.stringify({ type: 'message', text: 'still alive' }));
+    await waitFor(
+      () => a.received.some((m) => m.type === 'message' && m.text === 'still alive'),
+      3000,
+      'normal message after malformed frames',
+    );
+
+    // An oversized frame (> maxPayload) closes that one connection...
+    const b = await connectClient(port, 'general', 'Bob');
+    b.ws.on('error', () => {}); // the close below may surface as an error
+    const closed = new Promise((resolve) => b.ws.once('close', resolve));
+    b.ws.send('x'.repeat(MAX_PAYLOAD_BYTES + 1024));
+    const closeCode = await Promise.race([
+      closed,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('oversized frame did not close the connection')), 3000)),
+    ]);
+    assert.equal(closeCode, 1009, 'oversized frame closes with 1009 (message too big)');
+
+    // ...and the server is still up for everyone else.
+    const c = await connectClient(port, 'general', 'Carol');
+    await waitFor(() => c.received.some((m) => m.type === 'history'), 3000, 'C history after oversized frame');
+    c.ws.send(JSON.stringify({ type: 'message', text: 'server survived' }));
+    await waitFor(
+      () => a.received.some((m) => m.type === 'message' && m.text === 'server survived'),
+      3000,
+      'A receives message after oversized frame',
+    );
+
+    a.ws.close();
+    c.ws.close();
+  });
+});
