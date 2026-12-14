@@ -32,6 +32,11 @@ const { DatabaseSync } = require('node:sqlite');
 
 const HISTORY_LIMIT = 50; // how many past messages a joining client receives
 const MAX_MESSAGE_LEN = 2000;
+const MAX_PAYLOAD_BYTES = 16 * 1024; // frames larger than this are rejected
+// Per-client flood cap: at most this many frames inside the window;
+// extra frames are dropped with an error reply, not processed.
+const RATE_LIMIT_MAX = 20;
+const RATE_LIMIT_WINDOW_MS = 10_000;
 
 // ---------------------------------------------------------------------------
 // SQLite setup
@@ -90,7 +95,9 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
   });
 
   // --- WebSocket ------------------------------------------------------------
-  const wss = new WebSocketServer({ server: httpServer });
+  // maxPayload caps a single frame at 16 KB (the ws default is ~100 MiB);
+  // an oversized frame closes that one connection, never the process.
+  const wss = new WebSocketServer({ server: httpServer, maxPayload: MAX_PAYLOAD_BYTES });
 
   function send(ws, obj) {
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(obj));
@@ -134,15 +141,50 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
       id: nextClientId++,
       nick: null, // set on join; falls back to "Guest-<id>"
       room: null,
+      frameTimes: [], // timestamps of recent frames, for the rate cap
     };
     client.nick = `Guest-${client.id}`;
 
+    // A socket-level error (e.g. an oversized frame) must never take the
+    // process down with it; log it and let ws close that one connection.
+    ws.on('error', (err) => {
+      console.error(`websocket error from client ${client.id}: ${err.message}`);
+    });
+
     ws.on('message', (raw) => {
+      // Nothing a client sends may crash the server: any unexpected
+      // failure while handling one frame is caught here, answered with
+      // an error frame, and the server keeps running.
+      try {
+        handleMessage(raw);
+      } catch (err) {
+        console.error(`error handling message from client ${client.id}:`, err);
+        send(ws, { type: 'error', text: 'Could not process that message' });
+      }
+    });
+
+    function handleMessage(raw) {
+      // Flood cap: drop frames beyond RATE_LIMIT_MAX inside the window.
+      const now = Date.now();
+      client.frameTimes = client.frameTimes.filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
+      if (client.frameTimes.length >= RATE_LIMIT_MAX) {
+        send(ws, { type: 'error', text: 'Too many messages — slow down' });
+        return;
+      }
+      client.frameTimes.push(now);
+
       let msg;
       try {
         msg = JSON.parse(raw.toString());
       } catch {
         send(ws, { type: 'error', text: 'Message must be valid JSON' });
+        return;
+      }
+      // Valid JSON is not enough: null, arrays and primitives have no
+      // .type to dispatch on (reading msg.type on null used to crash
+      // the whole process). Only plain objects go further.
+      if (msg === null || typeof msg !== 'object' || Array.isArray(msg)) {
+        send(ws, { type: 'error', text: 'Message must be a JSON object' });
         return;
       }
 
@@ -207,7 +249,7 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
       }
 
       send(ws, { type: 'error', text: `Unknown message type: ${msg.type}` });
-    });
+    }
 
     ws.on('close', () => {
       if (client.room) {
@@ -246,4 +288,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createServer, HISTORY_LIMIT };
+module.exports = { createServer, HISTORY_LIMIT, MAX_PAYLOAD_BYTES };

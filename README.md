@@ -2,15 +2,16 @@
 
 A real-time chat app with rooms and persisted history — messages reach only the people in the same room, and late joiners see what was already said.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) ![Node 24+](https://img.shields.io/badge/Node-24%2B-339933) ![ws](https://img.shields.io/badge/ws-8.23.1-000000) ![Tests: 4 passing](https://img.shields.io/badge/tests-4%20passing-brightgreen)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) ![Node 24+](https://img.shields.io/badge/Node-24%2B-339933) ![ws](https://img.shields.io/badge/ws-8.23.1-000000) ![Tests: 5 passing](https://img.shields.io/badge/tests-5%20passing-brightgreen)
 
 ```text
 $ npm test
-✔ message sent by client A arrives at client B in the same room (83ms)
-✔ a client in a different room does NOT receive the message (346ms)
-✔ history is returned on join: messages survive a reconnect (266ms)
-✔ /nick changes the sender name seen by others (86ms)
-ℹ tests 4 · pass 4 · fail 0
+✔ message sent by client A arrives at client B in the same room (81ms)
+✔ a client in a different room does NOT receive the message (337ms)
+✔ history is returned on join: messages survive a reconnect (275ms)
+✔ /nick changes the sender name seen by others (83ms)
+✔ malformed and oversized frames do not crash the server (244ms)
+ℹ tests 5 · pass 5 · fail 0
 ```
 
 ## What it is
@@ -80,7 +81,7 @@ realtime-chat/
 ├── public/
 │   └── index.html    # demo client (connect, render, escape, send)
 ├── test/
-│   └── chat.test.js  # 4 end-to-end tests with real clients
+│   └── chat.test.js  # 5 end-to-end tests with real clients
 ├── package.json
 └── package-lock.json
 ```
@@ -91,11 +92,12 @@ realtime-chat/
 npm test
 ```
 
-4 tests, all passing (verified 3 Dec 2026): same-room delivery, cross-room isolation, history after reconnect, and `/nick` rename seen by other clients. The tests boot a real server on a random port with a throwaway database and drive it with real `ws` clients.
+5 tests, all passing (verified 14 Dec 2026): same-room delivery, cross-room isolation, history after reconnect, `/nick` rename seen by other clients, and a hardening regression test — malformed frames (`null`, arrays, primitives) and an oversized frame (>16 KB) must not crash the server. The tests boot a real server on a random port with a throwaway database and drive it with real `ws` clients.
 
 ## Limits
 
 - No authentication — anyone can join any room with any nickname.
+- Frames are capped at 16 KB and each client at 20 frames per 10 seconds; oversized frames close that connection, excess frames are dropped with an error reply.
 - History is capped at the last 50 messages per room.
 - A single server process holds the room state in memory; there is no clustering or horizontal scaling.
 - Runs locally only — it is not deployed anywhere.
