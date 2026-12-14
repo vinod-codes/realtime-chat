@@ -1,0 +1,142 @@
+// Tests for realtime-chat.
+// Run: npm test
+// Spins up a real server on a random port with a throwaway SQLite file,
+// then drives it with real WebSocket clients (ws package).
+
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const WebSocket = require('ws');
+const { createServer } = require('../server');
+
+// Wait until `predicate()` returns true, or fail after `timeoutMs`.
+async function waitFor(predicate, timeoutMs = 3000, label = 'condition') {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error(`Timed out waiting for: ${label}`);
+}
+
+// Open a client, join a room, and collect every message it receives.
+async function connectClient(port, room, nick) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}`);
+  const received = [];
+  await new Promise((resolve, reject) => {
+    ws.once('open', resolve);
+    ws.once('error', reject);
+  });
+  ws.on('message', (raw) => received.push(JSON.parse(raw.toString())));
+  ws.send(JSON.stringify({ type: 'join', room, nick }));
+  return { ws, received };
+}
+
+// Fresh server + temp db per test, cleaned up afterwards.
+async function withServer(t, fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'realtime-chat-test-'));
+  const dbPath = path.join(dir, 'test.db');
+  const server = createServer({ port: 0, dbPath });
+  const port = await server.listen();
+  t.after(async () => {
+    await server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  await fn(port);
+}
+
+test('message sent by client A arrives at client B in the same room', async (t) => {
+  await withServer(t, async (port) => {
+    const a = await connectClient(port, 'general', 'Alice');
+    const b = await connectClient(port, 'general', 'Bob');
+    // Wait for both joins to settle (history frames received).
+    await waitFor(() => a.received.some((m) => m.type === 'history'), 3000, 'A history');
+    await waitFor(() => b.received.some((m) => m.type === 'history'), 3000, 'B history');
+
+    a.ws.send(JSON.stringify({ type: 'message', text: 'hello Bob' }));
+
+    await waitFor(
+      () => b.received.some((m) => m.type === 'message' && m.text === 'hello Bob'),
+      3000,
+      "B receives Alice's message",
+    );
+    const delivered = b.received.find((m) => m.type === 'message' && m.text === 'hello Bob');
+    assert.equal(delivered.sender, 'Alice');
+    assert.equal(delivered.room, 'general');
+    assert.equal(typeof delivered.ts, 'number');
+
+    a.ws.close();
+    b.ws.close();
+  });
+});
+
+test('a client in a different room does NOT receive the message', async (t) => {
+  await withServer(t, async (port) => {
+    const a = await connectClient(port, 'general', 'Alice');
+    const c = await connectClient(port, 'other-room', 'Carol');
+    await waitFor(() => a.received.some((m) => m.type === 'history'), 3000, 'A history');
+    await waitFor(() => c.received.some((m) => m.type === 'history'), 3000, 'C history');
+
+    a.ws.send(JSON.stringify({ type: 'message', text: 'secret for general only' }));
+    // Give the server time to (not) deliver, then assert nothing arrived.
+    await new Promise((r) => setTimeout(r, 300));
+    const leaked = c.received.filter(
+      (m) => m.type === 'message' && m.text === 'secret for general only',
+    );
+    assert.equal(leaked.length, 0, 'message leaked into another room');
+
+    a.ws.close();
+    c.ws.close();
+  });
+});
+
+test('history is returned on join: messages survive a reconnect', async (t) => {
+  await withServer(t, async (port) => {
+    const a = await connectClient(port, 'general', 'Alice');
+    await waitFor(() => a.received.some((m) => m.type === 'history'), 3000, 'A history');
+    a.ws.send(JSON.stringify({ type: 'message', text: 'first message' }));
+    a.ws.send(JSON.stringify({ type: 'message', text: 'second message' }));
+    await new Promise((r) => setTimeout(r, 200));
+    a.ws.close();
+
+    // A fresh client joins the same room and should get both messages back.
+    const b = await connectClient(port, 'general', 'Bob');
+    await waitFor(() => b.received.some((m) => m.type === 'history'), 3000, 'B history');
+    const history = b.received.find((m) => m.type === 'history').messages;
+    const texts = history.map((m) => m.text);
+    assert.ok(texts.includes('first message'), 'history contains first message');
+    assert.ok(texts.includes('second message'), 'history contains second message');
+    assert.ok(history.every((m) => m.sender === 'Alice' && m.room === 'general'));
+
+    b.ws.close();
+  });
+});
+
+test('/nick changes the sender name seen by others', async (t) => {
+  await withServer(t, async (port) => {
+    const a = await connectClient(port, 'general', 'Alice');
+    const b = await connectClient(port, 'general', 'Bob');
+    await waitFor(() => b.received.some((m) => m.type === 'history'), 3000, 'B history');
+
+    a.ws.send(JSON.stringify({ type: 'message', text: '/nick Alicia' }));
+    // The rename notice goes to B; then a message from A shows the new name.
+    await waitFor(
+      () => b.received.some((m) => m.type === 'notice' && m.text.includes('Alicia')),
+      3000,
+      'rename notice',
+    );
+    a.ws.send(JSON.stringify({ type: 'message', text: 'hi with new name' }));
+    await waitFor(
+      () => b.received.some((m) => m.type === 'message' && m.sender === 'Alicia'),
+      3000,
+      'message under new nick',
+    );
+
+    a.ws.close();
+    b.ws.close();
+  });
+});
