@@ -32,6 +32,7 @@ const { DatabaseSync } = require('node:sqlite');
 
 const HISTORY_LIMIT = 50; // how many past messages a joining client receives
 const MAX_MESSAGE_LEN = 2000;
+const MAX_ROOM_LEN = 64; // room names are stored on every message row
 const MAX_PAYLOAD_BYTES = 16 * 1024; // frames larger than this are rejected
 // Per-client flood cap: at most this many frames inside the window;
 // extra frames are dropped with an error reply, not processed.
@@ -195,6 +196,10 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
           send(ws, { type: 'error', text: 'Room name is required' });
           return;
         }
+        if (room.length > MAX_ROOM_LEN) {
+          send(ws, { type: 'error', text: 'Room name is too long' });
+          return;
+        }
         if (msg.nick && String(msg.nick).trim()) {
           client.nick = String(msg.nick).trim().slice(0, 32);
         }
@@ -288,4 +293,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createServer, HISTORY_LIMIT, MAX_PAYLOAD_BYTES };
+module.exports = { createServer, HISTORY_LIMIT, MAX_PAYLOAD_BYTES, MAX_ROOM_LEN };
