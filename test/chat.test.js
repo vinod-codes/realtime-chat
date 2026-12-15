@@ -141,6 +141,37 @@ test('/nick changes the sender name seen by others', async (t) => {
   });
 });
 
+test('an over-long room name is rejected and the client can still join normally', async (t) => {
+  await withServer(t, async (port) => {
+    const { MAX_ROOM_LEN } = require('../server');
+    const a = await connectClient(port, 'x'.repeat(MAX_ROOM_LEN + 1), 'Alice');
+    await waitFor(
+      () => a.received.some((m) => m.type === 'error' && m.text === 'Room name is too long'),
+      3000,
+      'room-too-long error',
+    );
+    // The rejected join must not have put the client in a room.
+    assert.equal(a.received.some((m) => m.type === 'history'), false);
+
+    // The same connection can still join a normal room and chat.
+    a.ws.send(JSON.stringify({ type: 'join', room: 'general', nick: 'Alice' }));
+    await waitFor(() => a.received.some((m) => m.type === 'history'), 3000, 'history after valid join');
+    a.ws.send(JSON.stringify({ type: 'message', text: 'in a real room now' }));
+    await waitFor(
+      () => a.received.some((m) => m.type === 'message' && m.text === 'in a real room now'),
+      3000,
+      'message after valid join',
+    );
+
+    // A room name exactly at the limit is accepted.
+    const b = await connectClient(port, 'y'.repeat(MAX_ROOM_LEN), 'Bob');
+    await waitFor(() => b.received.some((m) => m.type === 'history'), 3000, 'history at the limit');
+
+    a.ws.close();
+    b.ws.close();
+  });
+});
+
 test('malformed and oversized frames do not crash the server', async (t) => {
   await withServer(t, async (port) => {
     const { MAX_PAYLOAD_BYTES } = require('../server');
