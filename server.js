@@ -39,6 +39,13 @@ const MAX_PAYLOAD_BYTES = 16 * 1024; // frames larger than this are rejected
 const RATE_LIMIT_MAX = 20;
 const RATE_LIMIT_WINDOW_MS = 10_000;
 
+// Nicknames appear in join/leave/rename notices and as message senders.
+// Strip control characters (newlines included) so a nick cannot forge
+// extra notice lines or break the one-line sender display, then cap it.
+function cleanNick(value) {
+  return String(value).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 32);
+}
+
 // ---------------------------------------------------------------------------
 // SQLite setup
 // ---------------------------------------------------------------------------
@@ -200,8 +207,8 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
           send(ws, { type: 'error', text: 'Room name is too long' });
           return;
         }
-        if (msg.nick && String(msg.nick).trim()) {
-          client.nick = String(msg.nick).trim().slice(0, 32);
+        if (msg.nick && cleanNick(msg.nick)) {
+          client.nick = cleanNick(msg.nick);
         }
         joinRoom(client, room);
         // Send the room's recent history to the joining client only.
@@ -226,7 +233,7 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
 
         // "/nick <name>" changes the sender's nickname, it is not chat text.
         if (text.startsWith('/nick ')) {
-          const newNick = text.slice(6).trim().slice(0, 32);
+          const newNick = cleanNick(text.slice(6));
           if (!newNick) {
             send(ws, { type: 'error', text: 'Usage: /nick <name>' });
             return;
