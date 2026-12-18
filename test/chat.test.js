@@ -223,3 +223,27 @@ test('malformed and oversized frames do not crash the server', async (t) => {
     c.ws.close();
   });
 });
+
+test('control characters are stripped from nicknames', async (t) => {
+  await withServer(t, async (port) => {
+    const a = await connectClient(port, 'general', 'Alice');
+    await waitFor(() => a.received.some((m) => m.type === 'history'), 3000, 'A history');
+    const b = await connectClient(port, 'general', 'Bob\nMallory joined the room');
+    await waitFor(
+      () => a.received.some((m) => m.type === 'notice' && m.text.includes('joined')),
+      3000, 'join notice',
+    );
+    const notice = a.received.find((m) => m.type === 'notice');
+    assert.equal(notice.text, 'BobMallory joined the room joined the room');
+    assert.ok(!notice.text.includes('\n'));
+    // /nick is cleaned the same way.
+    b.ws.send(JSON.stringify({ type: 'message', text: '/nick Eve\r\nAdmin' }));
+    await waitFor(
+      () => b.received.some((m) => m.type === 'notice' && m.text.includes('known as')),
+      3000, 'rename notice',
+    );
+    assert.ok(b.received.some((m) => m.text === 'You are now known as EveAdmin'));
+    a.ws.close();
+    b.ws.close();
+  });
+});
