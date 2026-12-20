@@ -46,6 +46,14 @@ function cleanNick(value) {
   return String(value).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 32);
 }
 
+// Room names are stored on every message row and shown to clients the
+// same way nicknames are, so they get the same control-character
+// stripping: a room typed as "gen\neral" is the "general" room, not a
+// separate invisible twin of it.
+function cleanRoom(value) {
+  return String(value).replace(/[\u0000-\u001f\u007f]/g, '').trim();
+}
+
 // ---------------------------------------------------------------------------
 // SQLite setup
 // ---------------------------------------------------------------------------
@@ -198,7 +206,7 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
 
       // --- join a room ------------------------------------------------------
       if (msg.type === 'join') {
-        const room = String(msg.room || '').trim();
+        const room = cleanRoom(msg.room || '');
         if (!room) {
           send(ws, { type: 'error', text: 'Room name is required' });
           return;
