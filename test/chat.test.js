@@ -247,3 +247,25 @@ test('control characters are stripped from nicknames', async (t) => {
     b.ws.close();
   });
 });
+
+test('control characters are stripped from room names', async (t) => {
+  await withServer(t, async (port) => {
+    const a = await connectClient(port, 'general', 'Alice');
+    await waitFor(() => a.received.some((m) => m.type === 'history'), 3000, 'A history');
+    // A room name carrying a newline lands in the same room, not a twin.
+    const b = await connectClient(port, 'gen\neral', 'Bob');
+    await waitFor(
+      () => a.received.some((m) => m.type === 'notice' && m.text.includes('Bob joined')),
+      3000,
+      'join notice in the same room',
+    );
+    b.ws.send(JSON.stringify({ type: 'message', text: 'same room' }));
+    await waitFor(
+      () => a.received.some((m) => m.type === 'message' && m.text === 'same room' && m.room === 'general'),
+      3000,
+      'message delivered with the cleaned room name',
+    );
+    a.ws.close();
+    b.ws.close();
+  });
+});
