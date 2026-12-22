@@ -269,3 +269,45 @@ test('control characters are stripped from room names', async (t) => {
     b.ws.close();
   });
 });
+
+test('non-string room, nick and text are rejected, never "[object Object]"', async (t) => {
+  await withServer(t, async (port) => {
+    // An object room must not become a room literally named "[object Object]".
+    const a = await connectClient(port, { name: 'general' }, 'Alice');
+    await waitFor(
+      () => a.received.some((m) => m.type === 'error' && m.text === 'Room name is required'),
+      3000,
+      'object room rejected',
+    );
+    assert.equal(a.received.some((m) => m.type === 'history'), false);
+
+    // The same connection can still join properly; an object nick falls
+    // back to the Guest name instead of "[object Object]".
+    const b = await connectClient(port, 'general', 'Bob');
+    await waitFor(() => b.received.some((m) => m.type === 'history'), 3000, 'B history');
+    a.ws.send(JSON.stringify({ type: 'join', room: 'general', nick: { name: 'Alice' } }));
+    await waitFor(() => a.received.some((m) => m.type === 'history'), 3000, 'A history after valid join');
+    await waitFor(
+      () => b.received.some((m) => m.type === 'notice' && /Guest-\d+ joined the room/.test(m.text)),
+      3000,
+      'guest fallback notice',
+    );
+
+    // Non-string message text gets an error and is not broadcast/stored.
+    a.ws.send(JSON.stringify({ type: 'message', text: { hello: 'world' } }));
+    await waitFor(
+      () => a.received.some((m) => m.type === 'error' && m.text === 'Message text must be a string'),
+      3000,
+      'object text rejected',
+    );
+    a.ws.send(JSON.stringify({ type: 'message', text: 'real text' }));
+    await waitFor(
+      () => b.received.some((m) => m.type === 'message' && m.text === 'real text'),
+      3000,
+      'normal message still delivered',
+    );
+    assert.equal(b.received.some((m) => m.text === '[object Object]'), false);
+    a.ws.close();
+    b.ws.close();
+  });
+});
