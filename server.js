@@ -43,7 +43,10 @@ const RATE_LIMIT_WINDOW_MS = 10_000;
 // Strip control characters (newlines included) so a nick cannot forge
 // extra notice lines or break the one-line sender display, then cap it.
 function cleanNick(value) {
-  return String(value).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 32);
+  // Non-strings (objects, numbers) are not nicknames: String({}) would
+  // turn them into the literal name "[object Object]".
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 32);
 }
 
 // Room names are stored on every message row and shown to clients the
@@ -51,7 +54,8 @@ function cleanNick(value) {
 // stripping: a room typed as "gen\neral" is the "general" room, not a
 // separate invisible twin of it.
 function cleanRoom(value) {
-  return String(value).replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  if (typeof value !== 'string') return ''; // see cleanNick: no "[object Object]" rooms
+  return value.replace(/[\u0000-\u001f\u007f]/g, '').trim();
 }
 
 // ---------------------------------------------------------------------------
@@ -232,7 +236,13 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
           send(ws, { type: 'error', text: 'Join a room before sending messages' });
           return;
         }
-        const text = String(msg.text || '').trim();
+        // Non-string text is a client bug, not a message: never broadcast
+        // String({}) as "[object Object]".
+        if (typeof msg.text !== 'string') {
+          send(ws, { type: 'error', text: 'Message text must be a string' });
+          return;
+        }
+        const text = msg.text.trim();
         if (!text) return; // ignore empty messages
         if (text.length > MAX_MESSAGE_LEN) {
           send(ws, { type: 'error', text: 'Message is too long' });
