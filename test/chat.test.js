@@ -311,3 +311,31 @@ test('non-string room, nick and text are rejected, never "[object Object]"', asy
     b.ws.close();
   });
 });
+
+test('bare /nick gets a usage error instead of being broadcast', async (t) => {
+  await withServer(t, async (port) => {
+    const a = await connectClient(port, 'general', 'Alice');
+    const b = await connectClient(port, 'general', 'Bob');
+    await waitFor(() => a.received.some((m) => m.type === 'history'), 3000, 'A history');
+    await waitFor(() => b.received.some((m) => m.type === 'history'), 3000, 'B history');
+
+    // The command with no name is a usage error for the sender only.
+    a.ws.send(JSON.stringify({ type: 'message', text: '/nick' }));
+    await waitFor(
+      () => a.received.some((m) => m.type === 'error' && m.text === 'Usage: /nick <name>'),
+      3000,
+      'usage error for bare /nick',
+    );
+
+    // A normal message still goes through, and "/nick" was never chat text.
+    a.ws.send(JSON.stringify({ type: 'message', text: 'still Alice' }));
+    await waitFor(
+      () => b.received.some((m) => m.type === 'message' && m.text === 'still Alice' && m.sender === 'Alice'),
+      3000,
+      'normal message after bare /nick',
+    );
+    assert.equal(b.received.some((m) => m.type === 'message' && m.text === '/nick'), false);
+    a.ws.close();
+    b.ws.close();
+  });
+});
