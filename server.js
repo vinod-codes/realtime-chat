@@ -250,7 +250,10 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
         }
 
         // "/nick <name>" changes the sender's nickname, it is not chat text.
-        if (text.startsWith('/nick ')) {
+        // A bare "/nick" (or "/nick   ", trimmed to the same) is the command
+        // with its argument missing, so answer with usage instead of
+        // broadcasting the command itself to the room.
+        if (text === '/nick' || text.startsWith('/nick ')) {
           const newNick = cleanNick(text.slice(6));
           if (!newNick) {
             send(ws, { type: 'error', text: 'Usage: /nick <name>' });
