@@ -253,7 +253,9 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
         // A bare "/nick" (or "/nick   ", trimmed to the same) is the command
         // with its argument missing, so answer with usage instead of
         // broadcasting the command itself to the room.
-        if (text === '/nick' || text.startsWith('/nick ')) {
+        // Any whitespace separates the command from the name: "/nick\tAlice"
+        // (tab from a pasted command) is the same command, not chat text.
+        if (text === '/nick' || /^\/nick\s/.test(text)) {
           const newNick = cleanNick(text.slice(6));
           if (!newNick) {
             send(ws, { type: 'error', text: 'Usage: /nick <name>' });
