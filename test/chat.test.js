@@ -339,3 +339,29 @@ test('bare /nick gets a usage error instead of being broadcast', async (t) => {
     b.ws.close();
   });
 });
+
+test('/nick separated by a tab still renames instead of broadcasting', async (t) => {
+  await withServer(t, async (port) => {
+    const a = await connectClient(port, 'general', 'Alice');
+    const b = await connectClient(port, 'general', 'Bob');
+    await waitFor(() => a.received.some((m) => m.type === 'history'), 3000, 'A history');
+    await waitFor(() => b.received.some((m) => m.type === 'history'), 3000, 'B history');
+
+    // A pasted command can carry a tab after /nick; it is the same command.
+    a.ws.send(JSON.stringify({ type: 'message', text: '/nick\tAlicia' }));
+    await waitFor(
+      () => a.received.some((m) => m.type === 'notice' && m.text === 'You are now known as Alicia'),
+      3000,
+      'rename notice for tab-separated /nick',
+    );
+    a.ws.send(JSON.stringify({ type: 'message', text: 'hello' }));
+    await waitFor(
+      () => b.received.some((m) => m.type === 'message' && m.text === 'hello' && m.sender === 'Alicia'),
+      3000,
+      'message sent under the new nick',
+    );
+    assert.equal(b.received.some((m) => m.type === 'message' && m.text.includes('/nick')), false);
+    a.ws.close();
+    b.ws.close();
+  });
+});
