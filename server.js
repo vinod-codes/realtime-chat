@@ -255,7 +255,9 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
         // broadcasting the command itself to the room.
         // Any whitespace separates the command from the name: "/nick\tAlice"
         // (tab from a pasted command) is the same command, not chat text.
-        if (text === '/nick' || /^\/nick\s/.test(text)) {
+        // The command word itself ignores letter case, so "/NICK Alice"
+        // renames too instead of being broadcast to the room.
+        if (/^\/nick$/i.test(text) || /^\/nick\s/i.test(text)) {
           const newNick = cleanNick(text.slice(6));
           if (!newNick) {
             send(ws, { type: 'error', text: 'Usage: /nick <name>' });
