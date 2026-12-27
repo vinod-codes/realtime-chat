@@ -365,3 +365,28 @@ test('/nick separated by a tab still renames instead of broadcasting', async (t)
     b.ws.close();
   });
 });
+
+test('/NICK in upper case still renames instead of broadcasting', async (t) => {
+  await withServer(t, async (port) => {
+    const a = await connectClient(port, 'general', 'Alice');
+    const b = await connectClient(port, 'general', 'Bob');
+    await waitFor(() => a.received.some((m) => m.type === 'history'), 3000, 'A history');
+    await waitFor(() => b.received.some((m) => m.type === 'history'), 3000, 'B history');
+
+    a.ws.send(JSON.stringify({ type: 'message', text: '/NICK Alicia' }));
+    await waitFor(
+      () => a.received.some((m) => m.type === 'notice' && m.text === 'You are now known as Alicia'),
+      3000,
+      'rename notice for upper-case /NICK',
+    );
+    a.ws.send(JSON.stringify({ type: 'message', text: 'hello' }));
+    await waitFor(
+      () => b.received.some((m) => m.type === 'message' && m.text === 'hello' && m.sender === 'Alicia'),
+      3000,
+      'message sent under the new nick',
+    );
+    assert.equal(b.received.some((m) => m.type === 'message' && m.text.includes('/NICK')), false);
+    a.ws.close();
+    b.ws.close();
+  });
+});
