@@ -390,3 +390,30 @@ test('/NICK in upper case still renames instead of broadcasting', async (t) => {
     b.ws.close();
   });
 });
+
+test('/nick to the current name does not broadcast a rename', async (t) => {
+  await withServer(t, async (port) => {
+    const a = await connectClient(port, 'general', 'Alice');
+    const b = await connectClient(port, 'general', 'Bob');
+    await waitFor(() => a.received.some((m) => m.type === 'history'), 3000, 'A history');
+    await waitFor(() => b.received.some((m) => m.type === 'history'), 3000, 'B history');
+
+    a.ws.send(JSON.stringify({ type: 'message', text: '/nick Alice' }));
+    await waitFor(
+      () => a.received.some((m) => m.type === 'notice' && m.text === 'You are already known as Alice'),
+      3000,
+      'already-known notice for same-name /nick',
+    );
+    // A normal message still goes through under the same nick, and Bob
+    // never saw a spurious "Alice is now known as Alice" notice.
+    a.ws.send(JSON.stringify({ type: 'message', text: 'still here' }));
+    await waitFor(
+      () => b.received.some((m) => m.type === 'message' && m.text === 'still here' && m.sender === 'Alice'),
+      3000,
+      'normal message after same-name /nick',
+    );
+    assert.equal(b.received.some((m) => m.type === 'notice' && m.text.includes('now known as')), false);
+    a.ws.close();
+    b.ws.close();
+  });
+});
