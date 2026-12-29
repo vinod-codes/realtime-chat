@@ -263,6 +263,13 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
             send(ws, { type: 'error', text: 'Usage: /nick <name>' });
             return;
           }
+          // Renaming to the name already in use is not a rename: tell the
+          // sender only, instead of broadcasting "Alice is now known as
+          // Alice" to the whole room.
+          if (newNick === client.nick) {
+            send(ws, { type: 'notice', text: `You are already known as ${newNick}` });
+            return;
+          }
           const oldNick = client.nick;
           client.nick = newNick;
           send(ws, { type: 'notice', text: `You are now known as ${newNick}` });
