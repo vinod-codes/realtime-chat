@@ -417,3 +417,34 @@ test('/nick to the current name does not broadcast a rename', async (t) => {
     b.ws.close();
   });
 });
+
+test('re-joining the same room does not broadcast a second joined notice', async (t) => {
+  await withServer(t, async (port) => {
+    const a = await connectClient(port, 'general', 'Alice');
+    const b = await connectClient(port, 'general', 'Bob');
+    await waitFor(() => a.received.some((m) => m.type === 'history'), 3000, 'A history');
+    await waitFor(() => b.received.some((m) => m.type === 'history'), 3000, 'B history');
+    // Bob joined after Alice, so only Alice saw a joined notice so far;
+    // have Alice re-join and check Bob never sees her "arrive".
+    a.ws.send(JSON.stringify({ type: 'join', room: 'general', nick: 'Alice' }));
+    await waitFor(
+      () => a.received.filter((m) => m.type === 'history').length >= 2,
+      3000,
+      'A gets fresh history on re-join',
+    );
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(
+      b.received.some((m) => m.type === 'notice' && m.text === 'Alice joined the room'),
+      false,
+    );
+    // Alice is still in the room and can chat after the re-join.
+    a.ws.send(JSON.stringify({ type: 'message', text: 'still here' }));
+    await waitFor(
+      () => b.received.some((m) => m.type === 'message' && m.text === 'still here'),
+      3000,
+      'B receives message after A re-joins',
+    );
+    a.ws.close();
+    b.ws.close();
+  });
+});
