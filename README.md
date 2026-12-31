@@ -2,7 +2,7 @@
 
 A real-time chat app with rooms and persisted history — messages reach only the people in the same room, and late joiners see what was already said.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) ![Node 24+](https://img.shields.io/badge/Node-24%2B-339933) ![ws](https://img.shields.io/badge/ws-8.23.1-000000) ![Tests: 13 passing](https://img.shields.io/badge/tests-13%20passing-brightgreen)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) ![Node 24+](https://img.shields.io/badge/Node-24%2B-339933) ![ws](https://img.shields.io/badge/ws-8.23.1-000000) ![Tests: 14 passing](https://img.shields.io/badge/tests-14%20passing-brightgreen)
 
 ```text
 $ npm test
@@ -11,7 +11,7 @@ $ npm test
 ✔ history is returned on join: messages survive a reconnect (275ms)
 ✔ /nick changes the sender name seen by others (83ms)
 ✔ malformed and oversized frames do not crash the server (244ms)
-ℹ tests 13 · pass 13 · fail 0
+ℹ tests 14 · pass 14 · fail 0
 ```
 
 ## What it is
@@ -81,7 +81,7 @@ realtime-chat/
 ├── public/
 │   └── index.html    # demo client (connect, render, escape, send)
 ├── test/
-│   └── chat.test.js  # 13 end-to-end tests with real clients
+│   └── chat.test.js  # 14 end-to-end tests with real clients
 ├── package.json
 └── package-lock.json
 ```
@@ -92,7 +92,7 @@ realtime-chat/
 npm test
 ```
 
-13 tests, all passing (verified 29 Dec 2026): same-room delivery, cross-room isolation, history after reconnect, `/nick` rename seen by other clients, an over-long room name is rejected without breaking the connection, and a hardening regression test — malformed frames (`null`, arrays, primitives) and an oversized frame (>16 KB) must not crash the server; control characters are stripped from nicknames so a nick cannot forge extra notice lines, and from room names so a room typed with a newline is not a separate twin of the real room; non-string room, nick and message text are rejected instead of being stringified to "[object Object]"; a bare `/nick` with no name gets a usage error instead of being broadcast to the room, `/nick` separated by a tab still renames, and `/NICK` in upper case renames instead of being broadcast, and `/nick` to the current name does not broadcast a spurious rename. The tests boot a real server on a random port with a throwaway database and drive it with real `ws` clients.
+14 tests, all passing (verified 31 Dec 2026): same-room delivery, cross-room isolation, history after reconnect, `/nick` rename seen by other clients, an over-long room name is rejected without breaking the connection, and a hardening regression test — malformed frames (`null`, arrays, primitives) and an oversized frame (>16 KB) must not crash the server; control characters are stripped from nicknames so a nick cannot forge extra notice lines, and from room names so a room typed with a newline is not a separate twin of the real room; non-string room, nick and message text are rejected instead of being stringified to "[object Object]"; a bare `/nick` with no name gets a usage error instead of being broadcast to the room, `/nick` separated by a tab still renames, and `/NICK` in upper case renames instead of being broadcast, `/nick` to the current name does not broadcast a spurious rename, and re-joining the same room does not broadcast a second joined notice. The tests boot a real server on a random port with a throwaway database and drive it with real `ws` clients.
 
 ## Limits
 

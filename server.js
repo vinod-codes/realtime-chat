@@ -222,11 +222,18 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
         if (msg.nick && cleanNick(msg.nick)) {
           client.nick = cleanNick(msg.nick);
         }
+        // Re-joining the room the client is already in (a reconnecting
+        // client re-sending join, say) is not a new arrival: it still
+        // gets fresh history, but the room must not see a second
+        // "joined the room" notice for someone who never left.
+        const alreadyInRoom = client.room === room;
         joinRoom(client, room);
         // Send the room's recent history to the joining client only.
         send(ws, { type: 'history', messages: getHistory(room) });
         // Tell everyone else in the room someone arrived.
-        broadcast(room, { type: 'notice', text: `${client.nick} joined the room` }, client);
+        if (!alreadyInRoom) {
+          broadcast(room, { type: 'notice', text: `${client.nick} joined the room` }, client);
+        }
         return;
       }
 
