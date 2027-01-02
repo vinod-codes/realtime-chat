@@ -227,7 +227,14 @@ function createServer({ port = 3000, dbPath = path.join(__dirname, 'chat.db') } 
         // gets fresh history, but the room must not see a second
         // "joined the room" notice for someone who never left.
         const alreadyInRoom = client.room === room;
+        const previousRoom = client.room;
         joinRoom(client, room);
+        // Switching rooms is a departure too: without this, the old room
+        // never hears that the client left (only a disconnect announced
+        // it), so its members keep talking to someone who is gone.
+        if (previousRoom && previousRoom !== room) {
+          broadcast(previousRoom, { type: 'notice', text: `${client.nick} left the room` }, client);
+        }
         // Send the room's recent history to the joining client only.
         send(ws, { type: 'history', messages: getHistory(room) });
         // Tell everyone else in the room someone arrived.
