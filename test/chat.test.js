@@ -448,3 +448,29 @@ test('re-joining the same room does not broadcast a second joined notice', async
     b.ws.close();
   });
 });
+
+test('switching rooms tells the old room the client left', async (t) => {
+  await withServer(t, async (port) => {
+    const a = await connectClient(port, 'general', 'Alice');
+    const b = await connectClient(port, 'general', 'Bob');
+    await waitFor(() => a.received.some((m) => m.type === 'history'), 3000, 'A history');
+    await waitFor(() => b.received.some((m) => m.type === 'history'), 3000, 'B history');
+
+    a.ws.send(JSON.stringify({ type: 'join', room: 'random', nick: 'Alice' }));
+    await waitFor(
+      () => b.received.some((m) => m.type === 'notice' && m.text === 'Alice left the room'),
+      3000,
+      'B sees Alice leave when she switches rooms',
+    );
+    // Alice is in the new room now: her message there does not reach Bob.
+    a.ws.send(JSON.stringify({ type: 'message', text: 'in random now' }));
+    await waitFor(
+      () => a.received.some((m) => m.type === 'message' && m.text === 'in random now'),
+      3000,
+      'A message echoed in the new room',
+    );
+    assert.equal(b.received.some((m) => m.type === 'message' && m.text === 'in random now'), false);
+    a.ws.close();
+    b.ws.close();
+  });
+});
